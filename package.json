@@ -1,0 +1,49 @@
+{
+  "name": "kaneo-plugin-asana",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Import Asana projects into Kaneo",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "kaneo-plugin",
+    "kaneo",
+    "asana",
+    "import"
+  ],
+  "engines": {
+    "kaneo": ">=2.51.0 <3",
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": "./dist/server.js"
+  },
+  "kaneo": {
+    "id": "asana",
+    "name": "Asana importer"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "kaneo-plugin build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@kaneo/plugin-sdk": "link:../kaneo/packages/plugin-sdk",
+    "@types/node": "^26.6.5",
+    "@types/turndown": "^5.0.6",
+    "hono": "^4.13.23",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

@@ -1,0 +1,91 @@
+# Local harness: a Kaneo built from ../../kaneo (the branch with plugin import
+# sources), loading this plugin from ./kaneo the way an operator would install it.
+name: kaneo-plugin-asana-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kaneo
+      POSTGRES_DB: kaneo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run dev/setup.sh first}
+    ports:
+      # Also used by Kaneo's integration tests (database kaneo_test).
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kaneo -d kaneo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible storage for uploads and imported attachments. Kaneo shares
+  # this service's network, so the API and the browser both reach storage at
+  # http://localhost:59000, which presigned upload links need. Kaneo's port is
+  # published here for the same reason.
+  silo:
+    image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    command: server /data --address ":59000" --console-address ":59001"
+    environment:
+      MINIO_ROOT_USER: silo-admin
+      MINIO_ROOT_PASSWORD: ${SILO_PASSWORD:?Run dev/setup.sh first}
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5180
+    ports:
+      - "127.0.0.1:5180:5173"
+      - "127.0.0.1:59000:59000"
+      - "127.0.0.1:59001:59001"
+    volumes:
+      - silo_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:59000/minio/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  silo-init:
+    image: docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    entrypoint: ["sh", "-c"]
+    command:
+      - mc alias set local http://silo:59000 silo-admin "$$SILO_PASSWORD" && mc mb --ignore-existing local/kaneo-uploads
+    environment:
+      SILO_PASSWORD: ${SILO_PASSWORD}
+    depends_on:
+      silo:
+        condition: service_healthy
+    restart: "no"
+
+  kaneo:
+    build:
+      context: ../../kaneo
+      dockerfile: Dockerfile.kaneo
+    image: kaneo-local:import-sources
+    network_mode: service:silo
+    environment:
+      KANEO_CLIENT_URL: http://localhost:5180
+      POSTGRES_DB: kaneo
+      POSTGRES_USER: kaneo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AUTH_SECRET: ${AUTH_SECRET:?Run dev/setup.sh first}
+      # Import sources ship after 2.50.0; engines.kaneo asks for >=2.51.0.
+      KANEO_VERSION: 2.51.0
+      S3_ENDPOINT: http://localhost:59000
+      S3_BUCKET: kaneo-uploads
+      S3_ACCESS_KEY_ID: silo-admin
+      S3_SECRET_ACCESS_KEY: ${SILO_PASSWORD}
+    volumes:
+      - ./kaneo:/kaneo:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+      silo-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  silo_data:
